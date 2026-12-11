@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Members — a website with a login</title>
+<meta name="description" content="A small website with email and password login, a private members area, and notes only the owner can read. Static HTML on GitHub Pages, Supabase for accounts and data." />
+<meta name="robots" content="index" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%91%A4%3C/text%3E%3C/svg%3E" />
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f6fb; --panel: #ffffff; --line: #e3e4ef; --text: #15162b;
+    --muted: #5f6178; --good: #0f7a4a; --bad: #b3261e; --accent: #4f46e5;
+    --soft: rgba(79, 70, 229, .08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #101120; --panel: #191a2e; --line: #2d2e48; --text: #ecebfa; --muted: #a5a6c2; --good: #4ade9b; --bad: #ff8a80; --accent: #8b86ff; --soft: rgba(139, 134, 255, .12); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 24px 20px 72px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0 28px; }
+  .brand { font-weight: 700; letter-spacing: -.01em; }
+  .brand span { color: var(--accent); }
+  #account { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
+  #account .mail { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h1 { font-size: 34px; line-height: 1.2; letter-spacing: -.02em; margin: 8px 0 10px; }
+  h2 { font-size: 20px; letter-spacing: -.01em; margin: 0 0 6px; }
+  p.lead { color: var(--muted); margin: 0 0 26px; max-width: 62ch; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .card[hidden] { display: none; }
+  .grid { display: grid; gap: 20px; grid-template-columns: 1fr 1fr; align-items: start; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  label { display: grid; gap: 5px; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  input, textarea { font: inherit; font-size: 15px; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); }
+  textarea { min-height: 96px; resize: vertical; }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { font: inherit; font-size: 15px; padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:disabled { opacity: .55; cursor: default; }
+  button.ghost { border-color: transparent; color: var(--muted); }
+  button.small { font-size: 13px; padding: 5px 10px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+  .tabs button { flex: 1; color: var(--muted); }
+  .tabs button.on { color: var(--text); border-color: var(--accent); background: var(--soft); font-weight: 600; }
+  .error { color: var(--bad); font-size: 14px; margin: 8px 0 0; min-height: 20px; }
+  .info { color: var(--good); font-size: 14px; margin: 8px 0 0; min-height: 20px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
+  ul.notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  ul.notes li { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+  ul.notes li p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  ul.notes li time { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .empty { color: var(--muted); font-size: 14px; }
+  ol.steps { margin: 10px 0 0; padding-left: 20px; color: var(--muted); }
+  ol.steps li { margin: 8px 0; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; background: var(--soft); padding: 1px 5px; border-radius: 5px; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 36px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .spacer { flex: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">Members<span>.</span></div>
+    <div id="account"></div>
+  </header>
+
+  <h1>Your account, your notes.</h1>
+  <p class="lead">This page shows how a static website gets a real login: email and password, a session that survives a reload, and private data that only the signed-in user can read.</p>
+
+  <section id="setup" class="card" hidden>
+    <h2>Not connected yet</h2>
+    <p class="lead" style="margin-bottom:0">This page needs a Supabase project. The site itself is static; Supabase holds the accounts and the data.</p>
+    <ol class="steps">
+      <li>Create a free project on <a href="https://supabase.com/dashboard">supabase.com</a>.</li>
+      <li>Open <b>SQL Editor</b> and run the contents of <a href="supabase.sql" download>supabase.sql</a>. That creates the <code>notes</code> table and its rules.</li>
+      <li>Open <b>Project Settings → API Keys</b> and copy the project URL and the publishable key.</li>
+      <li>Put both values in <a href="config.js">config.js</a>, then reload this page.</li>
+    </ol>
+    <p class="hint">The publishable key is public by design. The rules in the database decide what each user may read. Never put the secret key in this page.</p>
+  </section>
+
+  <div class="grid">
+    <section id="authCard" class="card" hidden>
+      <div class="tabs" role="tablist">
+        <button id="tabIn" class="on" type="button" role="tab" aria-selected="true">Sign in</button>
+        <button id="tabUp" type="button" role="tab" aria-selected="false">Create account</button>
+      </div>
+      <form id="authForm" novalidate>
+        <label for="email">Email
+          <input id="email" type="email" autocomplete="email" required />
+        </label>
+        <label for="password">Password
+          <input id="password" type="password" autocomplete="current-password" minlength="8" required />
+        </label>
+        <button id="authButton" class="primary" type="submit">Sign in</button>
+        <p id="authError" class="error" role="alert"></p>
+        <p id="authInfo" class="info" role="status"></p>
+      </form>
+      <p class="hint" id="authHint">New here? Use “Create account” above.</p>
+    </section>
+
+    <section id="members" class="card" hidden>
+      <h2>Private notes</h2>
+      <p class="lead" style="margin-bottom:14px">Only you can read these. The database rejects every other user.</p>
+      <form id="noteForm">
+        <label for="noteBody">New note
+          <textarea id="noteBody" maxlength="2000" placeholder="Write a note only you can read." required></textarea>
+        </label>
+        <button id="noteButton" class="primary" type="submit">Save note</button>
+        <p id="noteError" class="error" role="alert"></p>
+      </form>
+      <ul id="noteList" class="notes"></ul>
+      <p id="noteEmpty" class="empty">No notes yet.</p>
+    </section>
+
+    <section id="explain" class="card">
+      <h2>What is real here</h2>
+      <ol class="steps">
+        <li><b>Accounts.</b> Supabase Auth stores the email and a password hash. This page never sees the hash.</li>
+        <li><b>Session.</b> After a sign-in, the browser keeps a token. Reload the page and you are still in.</li>
+        <li><b>Private data.</b> Each note carries the owner's id. A row-level rule compares it with the signed-in user, so a query for other people's notes returns nothing.</li>
+        <li><b>Static site.</b> The HTML, CSS and JS are public files on GitHub Pages. Only the data is private.</li>
+      </ol>
+      <p class="hint">Read <a href="https://github.com/IIINouRIII/members#readme">the setup notes</a> for the full path.</p>
+    </section>
+  </div>
+
+  <footer>
+    Built by <a href="https://github.com/IIINouRIII">NShik</a> · <a href="https://github.com/IIINouRIII/members">source</a> · also try <a href="https://iiinouriii.github.io/lock-check/">Lock Check</a>
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

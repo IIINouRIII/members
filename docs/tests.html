@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Members — page tests</title>
+<meta name="robots" content="noindex" />
+<style>
+  body { margin: 0; padding: 24px; background: #101120; color: #ecebfa; font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  h1 { font: 600 19px/1.3 Inter, system-ui, sans-serif; margin: 0 0 4px; }
+  p { color: #a5a6c2; margin: 0 0 16px; font-family: Inter, system-ui, sans-serif; }
+  ol { padding-left: 22px; }
+  li { margin: 3px 0; }
+  .pass { color: #4ade9b; }
+  .fail { color: #ff8a80; }
+  #summary { margin-top: 14px; font-weight: 700; }
+  iframe { width: 100%; max-width: 900px; height: 640px; border: 1px solid #2d2e48; border-radius: 12px; background: #101120; }
+</style>
+</head>
+<body>
+<h1>Members — page tests</h1>
+<p>The page is loaded in the frame with a test double for Supabase. This checks the page logic only, not the real service.</p>
+<ol id="out"></ol>
+<div id="summary">running…</div>
+<div id="frameBox"></div>
+
+<script type="module">
+const out = document.getElementById('out');
+const summaryEl = document.getElementById('summary');
+let passed = 0, failed = 0;
+
+function check(ok, text) {
+  const li = document.createElement('li');
+  li.className = ok ? 'pass' : 'fail';
+  li.textContent = (ok ? 'PASS ' : 'FAIL ') + text;
+  out.appendChild(li);
+  if (ok) passed++; else failed++;
+}
+
+function waitFor(test, ms = 4000) {
+  const start = performance.now();
+  return new Promise((resolve) => {
+    (function poll() {
+      if (test()) return resolve(true);
+      if (performance.now() - start > ms) return resolve(false);
+      setTimeout(poll, 40);
+    })();
+  });
+}
+
+async function openPage() {
+  const source = await (await fetch('index.html')).text();
+  // Build the tag from two parts, so this file does not close its own script.
+  const close = '<' + '/script>';
+  const html = source
+    .replace('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">' + close,
+             '<script src="tests/fake-supabase.js">' + close)
+    .replace('<script src="config.js">' + close,
+             '<script>window.MEMBERS_CONFIG={url:"https://demo.supabase.co",key:"sb_publishable_test"};' + close);
+  const frame = document.createElement('iframe');
+  frame.title = 'The members page under test';
+  frame.srcdoc = html;
+  document.getElementById('frameBox').appendChild(frame);
+  await new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+  await waitFor(() => frame.contentDocument.getElementById('authCard').hidden === false);
+  return frame.contentDocument;
+}
+
+const submit = (doc, id) => doc.getElementById(id).dispatchEvent(
+  new Event('submit', { bubbles: true, cancelable: true }));
+
+try {
+  const doc = await openPage();
+  const $ = (id) => doc.getElementById(id);
+  const calls = () => doc.defaultView.__calls || [];
+
+  check(calls().some((c) => c[0] === 'createClient' && c[1] === 'https://demo.supabase.co'),
+        'the page connects with the values from config.js');
+  check(!$('authCard').hidden && $('members').hidden, 'a visitor sees the sign-in card, not the notes');
+  check(calls().some((c) => c[0] === 'onAuthStateChange'), 'the page listens for session changes');
+
+  // Wrong password
+  $('email').value = 'me@example.com';
+  $('password').value = 'wrong password';
+  submit(doc, 'authForm');
+  await waitFor(() => $('authError').textContent.length > 0);
+  check($('authError').textContent === 'Wrong email or password.', 'a wrong password says so, without detail');
+  check(!$('members').hidden === false, 'the notes stay hidden after a wrong password');
+
+  // Short password is stopped before the network
+  $('password').value = 'short';
+  const before = calls().length;
+  submit(doc, 'authForm');
+  check($('authError').textContent.includes('8 characters'), 'a short password is stopped in the page');
+  check(calls().length === before, 'no request goes out for a short password');
+
+  // Right password
+  $('password').value = 'right password';
+  submit(doc, 'authForm');
+  const opened = await waitFor(() => !$('members').hidden);
+  check(opened, 'the right password opens the members area');
+  check($('account').textContent.includes('me@example.com'), 'the header shows the signed-in email');
+  check(calls().some((c) => c[0] === 'signInWithPassword' && c[1] === 'me@example.com'),
+        'the sign-in used the email and the password');
+
+  // Notes
+  await waitFor(() => $('noteEmpty').textContent !== 'Loading…');
+  check($('noteEmpty').textContent === 'No notes yet.', 'an empty list says so');
+
+  $('noteBody').value = 'First private note.';
+  submit(doc, 'noteForm');
+  const added = await waitFor(() => $('noteList').children.length === 1);
+  check(added, 'a saved note appears in the list');
+  check($('noteList').textContent.includes('First private note.'), 'the note text is on the page');
+  check(calls().some((c) => c[0] === 'insert' && c[1] === 'First private note.'), 'the note went to the table');
+  check($('noteBody').value === '', 'the field is empty after a save');
+
+  $('noteList').querySelector('button').click();
+  const removed = await waitFor(() => $('noteList').children.length === 0);
+  check(removed, 'delete removes the note');
+  check(calls().some((c) => c[0] === 'delete'), 'delete went to the table');
+
+  // Sign out
+  $('account').querySelector('button').click();
+  const outAgain = await waitFor(() => !$('authCard').hidden);
+  check(outAgain, 'sign out returns to the sign-in card');
+  check($('members').hidden, 'the notes are hidden after sign out');
+
+  // Create account, with email confirmation on
+  $('tabUp').click();
+  check($('authButton').textContent === 'Create account', 'the tab switches to create account');
+  $('email').value = 'new@example.com';
+  $('password').value = 'a long password';
+  submit(doc, 'authForm');
+  await waitFor(() => $('authInfo').textContent.length > 0);
+  check($('authInfo').textContent.includes('Open the link in the email'),
+        'a new account asks for the email link when confirmation is on');
+  check(calls().some((c) => c[0] === 'signUp' && c[1] === 'new@example.com'), 'the sign-up used the email');
+} catch (err) {
+  check(false, 'the tests ran: ' + err.message);
+}
+
+summaryEl.textContent = passed + ' passed, ' + failed + ' failed';
+summaryEl.className = failed ? 'fail' : 'pass';
+document.title = (failed ? 'FAILED' : 'ALL PASS') + ' — Members page tests';
+</script>
+</body>
+</html>
