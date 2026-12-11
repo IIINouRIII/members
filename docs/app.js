@@ -162,7 +162,7 @@
     body.textContent = note.body;
     var when = document.createElement('time');
     when.dateTime = note.created_at;
-    when.textContent = new Date(note.created_at).toLocaleString();
+    when.textContent = new Date(note.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
     text.appendChild(body);
     text.appendChild(when);
 
